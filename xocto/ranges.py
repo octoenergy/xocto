@@ -570,30 +570,6 @@ class FiniteRange(Range[T]):
 
     __slots__ = ()
 
-    # Redefine types in base class
-    _start_original: T
-    _end_original: T
-    _start_normalised: T
-    _end_normalised: T
-
-    @property
-    def start(self) -> T:
-        return self._start_original
-
-    @start.setter
-    def start(self, value: T) -> None:
-        self._start_original = value
-        self._start_normalised, _ = _normalise_datetimes(value, None)
-
-    @property
-    def end(self) -> T:
-        return self._end_original
-
-    @end.setter
-    def end(self, value: T) -> None:
-        self._end_original = value
-        self._end_normalised, _ = _normalise_datetimes(value, None)
-
     def intersection(self, other: Range[T]) -> Optional["FiniteRange[T]"]:
         """
         Intersections with finite ranges will always be finite.
@@ -617,19 +593,6 @@ class HalfFiniteRange(Range[T]):
     """
 
     __slots__ = ()
-
-    # Redefine types in base class
-    _start_original: T
-    _start_normalised: T
-
-    @property
-    def start(self) -> T:
-        return self._start_original
-
-    @start.setter
-    def start(self, value: T) -> None:
-        self._start_original = value
-        self._start_normalised, _ = _normalise_datetimes(value, None)
 
     def __init__(self, start: T, end: Optional[T] = None):
         super().__init__(start, end, boundaries=RangeBoundaries.INCLUSIVE_EXCLUSIVE)
@@ -953,7 +916,7 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # is open-ended
             return False
         else:
-            return self._start_normalised < other._start_normalised
+            return cast(datetime.datetime, self._start_normalised) < other._start_normalised
 
     def intersection(
         self, other: Range[datetime.datetime]
@@ -967,16 +930,20 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # ranges with INCLUSIVE_EXCLUSIVE bounds.
             left, right = (
                 (self, other)
-                if self._start_normalised < other._start_normalised
+                if cast(datetime.datetime, self._start_normalised)
+                < cast(datetime.datetime, other._start_normalised)
                 else (other, self)
             )
-            if left._end_normalised <= right._start_normalised:
+            if cast(datetime.datetime, left._end_normalised) <= cast(
+                datetime.datetime, right._start_normalised
+            ):
                 return None
             else:
                 start = right.start
                 end = (
                     right.end
-                    if right._end_normalised <= left._end_normalised
+                    if cast(datetime.datetime, right._end_normalised)
+                    <= cast(datetime.datetime, left._end_normalised)
                     else left.end
                 )
                 return FiniteDatetimeRange(start, end)
@@ -1009,7 +976,8 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # ranges with INCLUSIVE_EXCLUSIVE bounds.
             left, right = (
                 (self, other)
-                if self._start_normalised < other._start_normalised
+                if cast(datetime.datetime, self._start_normalised)
+                < cast(datetime.datetime, other._start_normalised)
                 else (other, self)
             )
             if left.end < right.start:
@@ -1018,7 +986,8 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
                 start = left.start
                 end = (
                     left.end
-                    if left._end_normalised >= right._end_normalised
+                    if cast(datetime.datetime, left._end_normalised)
+                    >= cast(datetime.datetime, right._end_normalised)
                     else right.end
                 )
                 return FiniteDatetimeRange(start, end)
@@ -1203,7 +1172,10 @@ class FiniteDateRange(FiniteRange[datetime.date]):
         """
         Return the number of days between the start and end of the range.
         """
-        return (self._end_normalised - self._start_normalised).days + 1
+        return (
+            cast(datetime.date, self._end_normalised)
+            - cast(datetime.date, self._start_normalised)
+        ).days + 1
 
 
 def get_finite_datetime_ranges_from_timestamps(
