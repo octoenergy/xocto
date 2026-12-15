@@ -532,6 +532,8 @@ class Range(Generic[T]):
         else:
             return lower_part or upper_part
 
+    # SPIKE: subclasses no longer override `__and__` and `__or__`. In compiled code,
+    # `parent & child` recurses forever when the child's class overrides them.
     def __and__(self, other: "Range[T]") -> Optional["Range[T]"]:
         """
         Wrapper for intersection to allow the & operator to be used.
@@ -576,9 +578,6 @@ class FiniteRange(Range[T]):
         """
         return cast("FiniteRange[T]", super().intersection(other))
 
-    def __and__(self, other: Range[T]) -> Optional["FiniteRange[T]"]:
-        return self.intersection(other)
-
 
 class HalfFiniteRange(Range[T]):
     """
@@ -602,9 +601,6 @@ class HalfFiniteRange(Range[T]):
         Intersections with half finite ranges will always be half finite.
         """
         return cast("HalfFiniteRange[T]", super().intersection(other))
-
-    def __and__(self, other: Range[T]) -> Optional["HalfFiniteRange[T]"]:
-        return self.intersection(other)
 
 
 # Type aliases for common range types
@@ -865,9 +861,6 @@ class HalfFiniteRangeSet(RangeSet[T], Generic[T]):
     def pop(self) -> HalfFiniteRange[T]:
         return cast("HalfFiniteRange[T]", super().pop())
 
-    def __and__(self, other: RangeSet[T]) -> "HalfFiniteRangeSet[T]":
-        return self.intersection(other)
-
 
 class FiniteRangeSet(RangeSet[T]):
     """
@@ -890,9 +883,6 @@ class FiniteRangeSet(RangeSet[T]):
         Raises KeyError if the set is empty.
         """
         return cast("FiniteRange[T]", super().pop())
-
-    def __and__(self, other: RangeSet[T]) -> "FiniteRangeSet[T]":
-        return self.intersection(other)
 
 
 class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
@@ -1007,28 +997,6 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             )
         else:
             return super().union(other)
-
-    def __and__(
-        self, other: Range[datetime.datetime]
-    ) -> Optional["FiniteDatetimeRange"]:
-        return self.intersection(other)
-
-    @overload
-    def __or__(self, other: FiniteDatetimeRange) -> Optional[FiniteDatetimeRange]: ...
-
-    @overload
-    def __or__(
-        self, other: HalfFiniteDatetimeRange
-    ) -> Optional[HalfFiniteDatetimeRange]: ...
-
-    @overload
-    def __or__(self, other: DatetimeRange) -> Optional[DatetimeRange]: ...
-
-    def __or__(
-        self,
-        other: DatetimeRange,
-    ) -> Optional[DatetimeRange]:
-        return self.union(other)
 
     @property
     @deprecated(
@@ -1163,9 +1131,6 @@ class FiniteDateRange(FiniteRange[datetime.date]):
         return super().is_disjoint(
             Range(start=other_start, end=other_end, boundaries=other.boundaries)
         )
-
-    def __and__(self, other: Range[datetime.date]) -> Optional["FiniteDateRange"]:
-        return self.intersection(other)
 
     @property
     def days(self) -> int:
