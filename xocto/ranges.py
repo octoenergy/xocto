@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 import enum
-import functools
 import itertools
 import operator
 import sys
@@ -82,7 +81,6 @@ def _normalise_datetimes(start: _T_Start, end: _T_End) -> tuple[_T_Start, _T_End
 T = TypeVar("T", bound=generic.Comparable)  # type: ignore[type-arg]
 
 
-@functools.total_ordering
 class Range(Generic[T]):
     """
     The basic concept of an range of some sort of comparable item, specified by its endpoints
@@ -300,11 +298,7 @@ class Range(Generic[T]):
     def __repr__(self) -> str:
         return f"<Range: {str(self)}>"
 
-    def __setattr__(self, name: str, value: Any) -> None:
-        if name in type(self).__slots__:
-            raise AttributeError("Can't set attributes")
-        else:
-            super().__setattr__(name, value)
+    # SPIKE: mypyc doesn't support `__setattr__` here, so `Range` loses its immutability guard.
 
     def __hash__(self) -> int:
         return hash((self.start, self.end, self.boundaries))
@@ -344,6 +338,18 @@ class Range(Generic[T]):
                 other._start_normalised is not None
                 and self._start_normalised < other._start_normalised
             )
+
+    # These match what `functools.total_ordering` derives from `__lt__`. mypyc can't compile a
+    # class that uses that decorator.
+
+    def __le__(self, other: "Range[T]") -> bool:
+        return self.__lt__(other) or self == other
+
+    def __gt__(self, other: "Range[T]") -> bool:
+        return not self.__lt__(other) and self != other
+
+    def __ge__(self, other: "Range[T]") -> bool:
+        return not self.__lt__(other)
 
     def __contains__(self, item: T) -> bool:
         """
@@ -522,6 +528,8 @@ class Range(Generic[T]):
         else:
             return lower_part or upper_part
 
+    # SPIKE: subclasses no longer override `__and__` and `__or__`. In compiled code,
+    # `parent & child` recurses forever when the child's class overrides them.
     def __and__(self, other: "Range[T]") -> Optional["Range[T]"]:
         """
         Wrapper for intersection to allow the & operator to be used.
@@ -560,38 +568,13 @@ class FiniteRange(Range[T]):
 
     __slots__ = ()
 
-    # Redefine types in base class
-    _start_original: T
-    _end_original: T
-    _start_normalised: T
-    _end_normalised: T
-
-    @property
-    def start(self) -> T:
-        return self._start_original
-
-    @start.setter
-    def start(self, value: T) -> None:
-        self._start_original = value
-        self._start_normalised, _ = _normalise_datetimes(value, None)
-
-    @property
-    def end(self) -> T:
-        return self._end_original
-
-    @end.setter
-    def end(self, value: T) -> None:
-        self._end_original = value
-        self._end_normalised, _ = _normalise_datetimes(value, None)
-
-    def intersection(self, other: Range[T]) -> Optional["FiniteRange[T]"]:
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T]) -> Any:
         """
         Intersections with finite ranges will always be finite.
         """
-        return cast("FiniteRange[T]", super().intersection(other))
-
-    def __and__(self, other: Range[T]) -> Optional["FiniteRange[T]"]:
-        return self.intersection(other)
+        return super().intersection(other)
 
 
 class HalfFiniteRange(Range[T]):
@@ -608,30 +591,16 @@ class HalfFiniteRange(Range[T]):
 
     __slots__ = ()
 
-    # Redefine types in base class
-    _start_original: T
-    _start_normalised: T
-
-    @property
-    def start(self) -> T:
-        return self._start_original
-
-    @start.setter
-    def start(self, value: T) -> None:
-        self._start_original = value
-        self._start_normalised, _ = _normalise_datetimes(value, None)
-
     def __init__(self, start: T, end: Optional[T] = None):
         super().__init__(start, end, boundaries=RangeBoundaries.INCLUSIVE_EXCLUSIVE)
 
-    def intersection(self, other: Range[T]) -> Optional["HalfFiniteRange[T]"]:
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T]) -> Any:
         """
         Intersections with half finite ranges will always be half finite.
         """
-        return cast("HalfFiniteRange[T]", super().intersection(other))
-
-    def __and__(self, other: Range[T]) -> Optional["HalfFiniteRange[T]"]:
-        return self.intersection(other)
+        return super().intersection(other)
 
 
 # Type aliases for common range types
@@ -886,14 +855,13 @@ class HalfFiniteRangeSet(RangeSet[T], Generic[T]):
     def __iter__(self) -> Iterator[HalfFiniteRange[T]]:
         yield from self._ranges
 
-    def intersection(self, other: Range[T] | RangeSet[T]) -> "HalfFiniteRangeSet[T]":
-        return cast("HalfFiniteRangeSet[T]", super().intersection(other))
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T] | RangeSet[T]) -> Any:
+        return super().intersection(other)
 
-    def pop(self) -> HalfFiniteRange[T]:
-        return cast("HalfFiniteRange[T]", super().pop())
-
-    def __and__(self, other: RangeSet[T]) -> "HalfFiniteRangeSet[T]":
-        return self.intersection(other)
+    def pop(self) -> Any:
+        return super().pop()
 
 
 class FiniteRangeSet(RangeSet[T]):
@@ -907,19 +875,18 @@ class FiniteRangeSet(RangeSet[T]):
     def __iter__(self) -> Iterator[FiniteRange[T]]:
         yield from self._ranges
 
-    def intersection(self, other: Range[T] | RangeSet[T]) -> "FiniteRangeSet[T]":
-        return cast("FiniteRangeSet[T]", super().intersection(other))
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T] | RangeSet[T]) -> Any:
+        return super().intersection(other)
 
-    def pop(self) -> FiniteRange[T]:
+    def pop(self) -> Any:
         """
         Remove and return an arbitrary set element.
 
         Raises KeyError if the set is empty.
         """
-        return cast("FiniteRange[T]", super().pop())
-
-    def __and__(self, other: RangeSet[T]) -> "FiniteRangeSet[T]":
-        return self.intersection(other)
+        return super().pop()
 
 
 class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
@@ -934,7 +901,31 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
         """
         Force the boundaries of the range to be [).
         """
-        super().__init__(start, end, boundaries=RangeBoundaries.INCLUSIVE_EXCLUSIVE)
+        # SPIKE: sets the same values as `Range.__init__` does for `[)` boundaries, without
+        # the checks it needs for other boundaries. `Any` keeps the checks for values the
+        # annotations don't allow, such as a `None` start.
+        start_value: Any = start
+        end_value: Any = end
+        if start_value is None:
+            raise ValueError("Range with unbounded start must be left-exclusive")
+        if isinstance(start_value, datetime.datetime):
+            start_value = _normalise_datetime(start_value)
+        if isinstance(end_value, datetime.datetime):
+            end_value = _normalise_datetime(end_value)
+        if end_value is not None and not start_value < end_value:
+            # This fails for datetime ranges crossing the hour-repeat DST boundary
+            # where the end datetime has fold=1 and is less than the start datetime.
+            raise ValueError("Invalid boundaries for range")
+
+        self._start_original = start
+        self._end_original = end
+        self._start_normalised = start_value
+        self._end_normalised = end_value
+        self.boundaries = RangeBoundaries.INCLUSIVE_EXCLUSIVE
+        self._is_left_exclusive = False
+        self._is_left_inclusive = True
+        self._is_right_exclusive = True
+        self._is_right_inclusive = False
 
     def __lt__(self, other: Range[datetime.datetime]) -> bool:
         # We're deliberately overriding the base class here for better performance.
@@ -943,7 +934,7 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # is open-ended
             return False
         else:
-            return self._start_normalised < other._start_normalised
+            return cast(datetime.datetime, self._start_normalised) < other._start_normalised
 
     def intersection(
         self, other: Range[datetime.datetime]
@@ -957,16 +948,20 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # ranges with INCLUSIVE_EXCLUSIVE bounds.
             left, right = (
                 (self, other)
-                if self._start_normalised < other._start_normalised
+                if cast(datetime.datetime, self._start_normalised)
+                < cast(datetime.datetime, other._start_normalised)
                 else (other, self)
             )
-            if left._end_normalised <= right._start_normalised:
+            if cast(datetime.datetime, left._end_normalised) <= cast(
+                datetime.datetime, right._start_normalised
+            ):
                 return None
             else:
                 start = right.start
                 end = (
                     right.end
-                    if right._end_normalised <= left._end_normalised
+                    if cast(datetime.datetime, right._end_normalised)
+                    <= cast(datetime.datetime, left._end_normalised)
                     else left.end
                 )
                 return FiniteDatetimeRange(start, end)
@@ -999,7 +994,8 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
             # ranges with INCLUSIVE_EXCLUSIVE bounds.
             left, right = (
                 (self, other)
-                if self._start_normalised < other._start_normalised
+                if cast(datetime.datetime, self._start_normalised)
+                < cast(datetime.datetime, other._start_normalised)
                 else (other, self)
             )
             if left.end < right.start:
@@ -1008,7 +1004,8 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
                 start = left.start
                 end = (
                     left.end
-                    if left._end_normalised >= right._end_normalised
+                    if cast(datetime.datetime, left._end_normalised)
+                    >= cast(datetime.datetime, right._end_normalised)
                     else right.end
                 )
                 return FiniteDatetimeRange(start, end)
@@ -1029,33 +1026,9 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
         else:
             return super().union(other)
 
-    def __and__(
-        self, other: Range[datetime.datetime]
-    ) -> Optional["FiniteDatetimeRange"]:
-        return self.intersection(other)
-
-    @overload
-    def __or__(self, other: FiniteDatetimeRange) -> Optional[FiniteDatetimeRange]: ...
-
-    @overload
-    def __or__(
-        self, other: HalfFiniteDatetimeRange
-    ) -> Optional[HalfFiniteDatetimeRange]: ...
-
-    @overload
-    def __or__(self, other: DatetimeRange) -> Optional[DatetimeRange]: ...
-
-    def __or__(
-        self,
-        other: DatetimeRange,
-    ) -> Optional[DatetimeRange]:
-        return self.union(other)
-
+    # SPIKE: mypyc applies `@deprecated` to the compiled property rather than the function, which
+    # fails at import.
     @property
-    @deprecated(
-        "For midnight-aligned ranges get calendar days via `.as_date_range().days` instead. "
-        "Use `.localize()` first as appropriate."
-    )
     def days(self) -> int:
         """
         Return the number of days between the start and end of the range.
@@ -1185,15 +1158,15 @@ class FiniteDateRange(FiniteRange[datetime.date]):
             Range(start=other_start, end=other_end, boundaries=other.boundaries)
         )
 
-    def __and__(self, other: Range[datetime.date]) -> Optional["FiniteDateRange"]:
-        return self.intersection(other)
-
     @property
     def days(self) -> int:
         """
         Return the number of days between the start and end of the range.
         """
-        return (self._end_normalised - self._start_normalised).days + 1
+        return (
+            cast(datetime.date, self._end_normalised)
+            - cast(datetime.date, self._start_normalised)
+        ).days + 1
 
 
 def get_finite_datetime_ranges_from_timestamps(
@@ -1256,7 +1229,9 @@ def any_gaps(ranges: Iterable[Range[T]]) -> bool:
 
 
 def as_finite_datetime_periods(
-    periods: Iterable[HalfFiniteDatetimeRange | DatetimeRange],
+    # `HalfFiniteDatetimeRange` is a `DatetimeRange`. Naming both in a union sends mypyc into
+    # infinite recursion.
+    periods: Iterable[DatetimeRange],
 ) -> Sequence[FiniteDatetimeRange]:
     """
     Casts the given date/time periods as finite periods.

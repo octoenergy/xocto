@@ -121,6 +121,14 @@ module = [
 ]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# SPIKE: `FiniteRange` and `HalfFiniteRange` no longer narrow `start` and `end`, because the
+# compiled overrides crash.
+module = [
+  "xocto.ranges",
+]
+disable_error_code = ["arg-type", "operator", "union-attr"]
+
 [tool.pytest]
 # Convert some warning types into errors but ignore some others that we
 # can't/won't fix right now.
