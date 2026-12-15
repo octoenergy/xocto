@@ -298,11 +298,7 @@ class Range(Generic[T]):
     def __repr__(self) -> str:
         return f"<Range: {str(self)}>"
 
-    def __setattr__(self, name: str, value: Any) -> None:
-        if name in type(self).__slots__:
-            raise AttributeError("Can't set attributes")
-        else:
-            super().__setattr__(name, value)
+    # SPIKE: mypyc doesn't support `__setattr__` here, so `Range` loses its immutability guard.
 
     def __hash__(self) -> int:
         return hash((self.start, self.end, self.boundaries))
