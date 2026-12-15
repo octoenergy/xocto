@@ -572,11 +572,13 @@ class FiniteRange(Range[T]):
 
     __slots__ = ()
 
-    def intersection(self, other: Range[T]) -> Optional["FiniteRange[T]"]:
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T]) -> Any:
         """
         Intersections with finite ranges will always be finite.
         """
-        return cast("FiniteRange[T]", super().intersection(other))
+        return super().intersection(other)
 
 
 class HalfFiniteRange(Range[T]):
@@ -596,11 +598,13 @@ class HalfFiniteRange(Range[T]):
     def __init__(self, start: T, end: Optional[T] = None):
         super().__init__(start, end, boundaries=RangeBoundaries.INCLUSIVE_EXCLUSIVE)
 
-    def intersection(self, other: Range[T]) -> Optional["HalfFiniteRange[T]"]:
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T]) -> Any:
         """
         Intersections with half finite ranges will always be half finite.
         """
-        return cast("HalfFiniteRange[T]", super().intersection(other))
+        return super().intersection(other)
 
 
 # Type aliases for common range types
@@ -855,11 +859,13 @@ class HalfFiniteRangeSet(RangeSet[T], Generic[T]):
     def __iter__(self) -> Iterator[HalfFiniteRange[T]]:
         yield from self._ranges
 
-    def intersection(self, other: Range[T] | RangeSet[T]) -> "HalfFiniteRangeSet[T]":
-        return cast("HalfFiniteRangeSet[T]", super().intersection(other))
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T] | RangeSet[T]) -> Any:
+        return super().intersection(other)
 
-    def pop(self) -> HalfFiniteRange[T]:
-        return cast("HalfFiniteRange[T]", super().pop())
+    def pop(self) -> Any:
+        return super().pop()
 
 
 class FiniteRangeSet(RangeSet[T]):
@@ -873,16 +879,18 @@ class FiniteRangeSet(RangeSet[T]):
     def __iter__(self) -> Iterator[FiniteRange[T]]:
         yield from self._ranges
 
-    def intersection(self, other: Range[T] | RangeSet[T]) -> "FiniteRangeSet[T]":
-        return cast("FiniteRangeSet[T]", super().intersection(other))
+    # SPIKE: compiled code checks `cast()` and return types at runtime, and the parent returns a
+    # plain `Range` or `RangeSet`, so these return `Any`.
+    def intersection(self, other: Range[T] | RangeSet[T]) -> Any:
+        return super().intersection(other)
 
-    def pop(self) -> FiniteRange[T]:
+    def pop(self) -> Any:
         """
         Remove and return an arbitrary set element.
 
         Raises KeyError if the set is empty.
         """
-        return cast("FiniteRange[T]", super().pop())
+        return super().pop()
 
 
 class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
