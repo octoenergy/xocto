@@ -1002,11 +1002,9 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
         else:
             return super().union(other)
 
+    # SPIKE: mypyc applies `@deprecated` to the compiled property rather than the function, which
+    # fails at import.
     @property
-    @deprecated(
-        "For midnight-aligned ranges get calendar days via `.as_date_range().days` instead. "
-        "Use `.localize()` first as appropriate."
-    )
     def days(self) -> int:
         """
         Return the number of days between the start and end of the range.
