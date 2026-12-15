@@ -901,7 +901,31 @@ class FiniteDatetimeRange(FiniteRange[datetime.datetime]):
         """
         Force the boundaries of the range to be [).
         """
-        super().__init__(start, end, boundaries=RangeBoundaries.INCLUSIVE_EXCLUSIVE)
+        # SPIKE: sets the same values as `Range.__init__` does for `[)` boundaries, without
+        # the checks it needs for other boundaries. `Any` keeps the checks for values the
+        # annotations don't allow, such as a `None` start.
+        start_value: Any = start
+        end_value: Any = end
+        if start_value is None:
+            raise ValueError("Range with unbounded start must be left-exclusive")
+        if isinstance(start_value, datetime.datetime):
+            start_value = _normalise_datetime(start_value)
+        if isinstance(end_value, datetime.datetime):
+            end_value = _normalise_datetime(end_value)
+        if end_value is not None and not start_value < end_value:
+            # This fails for datetime ranges crossing the hour-repeat DST boundary
+            # where the end datetime has fold=1 and is less than the start datetime.
+            raise ValueError("Invalid boundaries for range")
+
+        self._start_original = start
+        self._end_original = end
+        self._start_normalised = start_value
+        self._end_normalised = end_value
+        self.boundaries = RangeBoundaries.INCLUSIVE_EXCLUSIVE
+        self._is_left_exclusive = False
+        self._is_left_inclusive = True
+        self._is_right_exclusive = True
+        self._is_right_inclusive = False
 
     def __lt__(self, other: Range[datetime.datetime]) -> bool:
         # We're deliberately overriding the base class here for better performance.
