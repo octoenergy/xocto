@@ -1,5 +1,7 @@
 import datetime
+import operator
 import random
+import zoneinfo
 from decimal import Decimal as D
 
 from xocto import ranges
@@ -100,3 +102,103 @@ class BenchmarkFiniteDatetimeRange:
 
         result = benchmark(lambda: sorted(ranges_))
         assert result == sorted_ranges_
+
+    # Most callers pass aware datetimes, which convert to UTC much faster than naive ones.
+
+    def benchmark_init_utc(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        end = datetime.datetime(2020, 1, 2, tzinfo=datetime.timezone.utc)
+
+        result = benchmark(ranges.FiniteDatetimeRange, start, end)
+
+        assert result.start == start
+
+    def benchmark_init_local(self, benchmark):
+        tz = zoneinfo.ZoneInfo("Australia/Adelaide")
+        start = datetime.datetime(2020, 1, 1, tzinfo=tz)
+        end = datetime.datetime(2020, 1, 2, tzinfo=tz)
+
+        result = benchmark(ranges.FiniteDatetimeRange, start, end)
+
+        assert result.start == start
+
+    def benchmark_init_fixed_offset(self, benchmark):
+        tz = zoneinfo.ZoneInfo("Etc/GMT-10")
+        start = datetime.datetime(2020, 1, 1, tzinfo=tz)
+        end = datetime.datetime(2020, 1, 2, tzinfo=tz)
+
+        result = benchmark(ranges.FiniteDatetimeRange, start, end)
+
+        assert result.start == start
+
+    def benchmark_intersection_is_none_utc(self, benchmark):
+        r1 = ranges.FiniteDatetimeRange(
+            datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2020, 1, 2, tzinfo=datetime.timezone.utc),
+        )
+        r2 = ranges.FiniteDatetimeRange(
+            datetime.datetime(2020, 1, 3, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2020, 1, 4, tzinfo=datetime.timezone.utc),
+        )
+
+        result = benchmark(lambda: r2 & r1)
+
+        assert result is None
+
+    def benchmark_intersection_is_not_none_utc(self, benchmark):
+        r1 = ranges.FiniteDatetimeRange(
+            datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2020, 1, 3, tzinfo=datetime.timezone.utc),
+        )
+        r2 = ranges.FiniteDatetimeRange(
+            datetime.datetime(2020, 1, 2, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2020, 1, 4, tzinfo=datetime.timezone.utc),
+        )
+
+        result = benchmark(lambda: r2 & r1)
+
+        assert result == ranges.FiniteDatetimeRange(
+            datetime.datetime(2020, 1, 2, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2020, 1, 3, tzinfo=datetime.timezone.utc),
+        )
+
+    def benchmark_start(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        r = ranges.FiniteDatetimeRange(start, start + datetime.timedelta(days=1))
+
+        result = benchmark(operator.attrgetter("start"), r)
+
+        assert result == start
+
+    def benchmark_end(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        end = start + datetime.timedelta(days=1)
+        r = ranges.FiniteDatetimeRange(start, end)
+
+        result = benchmark(operator.attrgetter("end"), r)
+
+        assert result == end
+
+    def benchmark_hash(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        r = ranges.FiniteDatetimeRange(start, start + datetime.timedelta(days=1))
+
+        benchmark(hash, r)
+
+    def benchmark_eq(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        end = start + datetime.timedelta(days=1)
+        r1 = ranges.FiniteDatetimeRange(start, end)
+        r2 = ranges.FiniteDatetimeRange(start, end)
+
+        result = benchmark(operator.eq, r1, r2)
+
+        assert result is True
+
+    def benchmark_contains(self, benchmark):
+        start = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        r = ranges.FiniteDatetimeRange(start, start + datetime.timedelta(days=1))
+
+        result = benchmark(operator.contains, r, start + datetime.timedelta(hours=12))
+
+        assert result is True
