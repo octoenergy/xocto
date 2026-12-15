@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 import enum
-import functools
 import itertools
 import operator
 import sys
@@ -82,7 +81,6 @@ def _normalise_datetimes(start: _T_Start, end: _T_End) -> tuple[_T_Start, _T_End
 T = TypeVar("T", bound=generic.Comparable)  # type: ignore[type-arg]
 
 
-@functools.total_ordering
 class Range(Generic[T]):
     """
     The basic concept of an range of some sort of comparable item, specified by its endpoints
@@ -344,6 +342,18 @@ class Range(Generic[T]):
                 other._start_normalised is not None
                 and self._start_normalised < other._start_normalised
             )
+
+    # These match what `functools.total_ordering` derives from `__lt__`. mypyc can't compile a
+    # class that uses that decorator.
+
+    def __le__(self, other: "Range[T]") -> bool:
+        return self.__lt__(other) or self == other
+
+    def __gt__(self, other: "Range[T]") -> bool:
+        return not self.__lt__(other) and self != other
+
+    def __ge__(self, other: "Range[T]") -> bool:
+        return not self.__lt__(other)
 
     def __contains__(self, item: T) -> bool:
         """
