@@ -1205,7 +1205,9 @@ def any_gaps(ranges: Iterable[Range[T]]) -> bool:
 
 
 def as_finite_datetime_periods(
-    periods: Iterable[HalfFiniteDatetimeRange | DatetimeRange],
+    # `HalfFiniteDatetimeRange` is a `DatetimeRange`. Naming both in a union sends mypyc into
+    # infinite recursion.
+    periods: Iterable[DatetimeRange],
 ) -> Sequence[FiniteDatetimeRange]:
     """
     Casts the given date/time periods as finite periods.
